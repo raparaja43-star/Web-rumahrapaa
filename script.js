@@ -132,6 +132,7 @@ const profileAccess = document.querySelector('#profile-access');
 const profileAccessForm = document.querySelector('#profile-access-form');
 const profileVisitorName = document.querySelector('#profile-visitor-name');
 const profileVisitorBirthdate = document.querySelector('#profile-visitor-birthdate');
+const profileVerified = document.querySelector('#profile-verified');
 const profileWelcome = document.querySelector('#profile-welcome');
 const profileWelcomeName = document.querySelector('#profile-welcome-name');
 const profileStatus = document.querySelector('#profile-status');
@@ -890,7 +891,7 @@ setupVideoUpload({
 });
 
 if (profileAccessForm && profileVisitorName && profileVisitorBirthdate && profileAccess
-  && profileWelcome && profileWelcomeName && profileContent && profileLock
+  && profileVerified && profileWelcome && profileWelcomeName && profileContent && profileLock
   && profileStoryForm && profileStoryTitle && profileStoryBody && profileStoryTheme && profileStoryCount && profileStoryList
   && profileVideoForm && profileVideoInput && profileVideoCaption && profileVideoSelection) {
   profileAccessForm.addEventListener('submit', async (event) => {
@@ -907,20 +908,28 @@ if (profileAccessForm && profileVisitorName && profileVisitorBirthdate && profil
       await refreshProfile();
       profileAccess.hidden = true;
       profileWelcomeName.textContent = result.visitorName || profileVisitorName.value.trim();
-      profileWelcome.hidden = false;
+      profileVerified.hidden = false;
       setProfileStatus('Nama terverifikasi.', 'success');
       profileWelcomeTimer = window.setTimeout(() => {
         profileWelcomeTimer = null;
         if (!profileSession) return;
-        profileWelcome.hidden = true;
-        profileContent.hidden = false;
-        setProfileStatus(`Portofolio terbuka untuk ${profileWelcomeName.textContent}.`, 'success');
-        profileContent.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 5000);
+        profileVerified.hidden = true;
+        profileWelcome.hidden = false;
+        profileWelcomeTimer = window.setTimeout(() => {
+          profileWelcomeTimer = null;
+          if (!profileSession) return;
+          profileWelcome.hidden = true;
+          profileContent.hidden = false;
+          setProfileStatus(`Portofolio terbuka untuk ${profileWelcomeName.textContent}.`, 'success');
+          profileContent.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 5000);
+      }, 2000);
     } catch (error) {
       window.clearTimeout(profileWelcomeTimer);
       profileWelcomeTimer = null;
       profileSession = null;
+      profileVerified.hidden = true;
+      profileWelcome.hidden = true;
       profileContent.hidden = true;
       profileAccess.hidden = false;
       setProfileStatus(error.message || 'Nama tidak terdaftar.', 'error');
@@ -970,6 +979,7 @@ if (profileAccessForm && profileVisitorName && profileVisitorBirthdate && profil
     profileVisitorName.value = '';
     profileVisitorBirthdate.value = '';
     profileWelcomeName.textContent = '';
+    profileVerified.hidden = true;
     profileWelcome.hidden = true;
     profileContent.hidden = true;
     profileAccess.hidden = false;
