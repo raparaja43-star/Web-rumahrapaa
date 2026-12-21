@@ -37,6 +37,10 @@ function returnToHome() {
   window.location.hash = '#beranda';
 }
 
+document.querySelectorAll('.login-close').forEach((button) => {
+  button.addEventListener('click', returnToHome);
+});
+
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeMenu();
 });
