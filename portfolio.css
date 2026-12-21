@@ -6,6 +6,11 @@
 .profile-login-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .profile-login-grid>div{display:grid;gap:6px}
 .profile-login-grid input{width:100%;min-width:0}
+.profile-verified{display:grid;justify-items:center;align-content:center;min-height:250px;margin-top:30px;text-align:center;animation:profile-verified-enter 2s ease both}
+.profile-verified[hidden]{display:none}
+.profile-verified-check{display:grid;width:64px;height:64px;place-items:center;border:1px solid rgba(140,228,197,.55);border-radius:50%;background:rgba(140,228,197,.1);color:#8ce4c5;font-size:34px;font-weight:800;animation:profile-verified-check .7s .2s cubic-bezier(.2,.8,.2,1) both}
+.profile-verified p{margin:20px 0 4px;color:#b9a6f5;font-family:var(--mono);font-size:clamp(12px,2.4vw,16px);letter-spacing:4px;animation:profile-verified-text .6s .45s both}
+.profile-verified h2{margin:0;color:#f7f5ff;font-size:clamp(28px,6vw,48px);font-weight:800;letter-spacing:1px;text-shadow:0 0 28px rgba(140,228,197,.35);animation:profile-verified-text .7s .65s both}
 .profile-welcome{display:grid;place-items:center;margin-top:30px}
 .profile-welcome[hidden]{display:none}
 .profile-welcome-card{position:relative;display:grid;justify-items:center;gap:13px;width:min(100%,560px);overflow:hidden;padding:clamp(28px,6vw,54px) 24px;text-align:center;border:1px solid rgba(190,164,255,.38);border-radius:20px;background:radial-gradient(ellipse at 50% 0,rgba(168,139,255,.2),transparent 58%),linear-gradient(145deg,#191a29,#10131d 68%);box-shadow:0 24px 80px rgba(0,0,0,.3),inset 0 1px rgba(255,255,255,.08);animation:profile-welcome-enter 5s ease both}
@@ -19,6 +24,9 @@
 .profile-welcome-sparkle-two{top:31%;right:15%;font-size:27px;animation-delay:.5s}
 .profile-welcome-sparkle-three{right:25%;bottom:16%;font-size:16px;animation-delay:1s}
 @keyframes profile-welcome-enter{0%{opacity:0;transform:translateY(22px) scale(.97)}18%,84%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-10px) scale(1.01)}}
+@keyframes profile-verified-enter{0%,100%{opacity:0}12%,82%{opacity:1}}
+@keyframes profile-verified-check{from{opacity:0;transform:scale(.35) rotate(-35deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes profile-verified-text{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 @keyframes profile-welcome-bloom{from{opacity:0;transform:scale(.55) rotate(-25deg)}to{opacity:1;transform:scale(1) rotate(0)}}
 @keyframes profile-welcome-twinkle{0%,100%{opacity:.35;transform:scale(.8) rotate(-12deg)}50%{opacity:1;transform:scale(1.15) rotate(12deg)}}
 .profile-content{margin-top:24px;padding:clamp(16px,3vw,28px);border:1px solid rgba(168,139,255,.25);border-radius:14px;background:linear-gradient(145deg,rgba(168,139,255,.06),rgba(16,19,29,.94) 45%,rgba(16,19,29,.8))}
@@ -62,4 +70,4 @@
 .profile-content .archive-story-card--cerpen h5,.profile-content .archive-story-card--cerpen p{color:#60442f}
 @media(max-width:760px){.profile-access{grid-template-columns:1fr;gap:16px}.profile-card{grid-template-columns:minmax(130px,.7fr) 1.3fr;gap:18px}.profile-portrait{min-height:230px}.profile-sharing{grid-template-columns:1fr}.profile-login-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.profile-section{padding-top:58px}.profile-card{grid-template-columns:1fr}.profile-portrait{min-height:340px;max-height:420px}.profile-bio dl{grid-template-columns:1fr}.profile-content{padding:13px}.profile-sharing>section{padding:13px}.profile-toolbar{align-items:flex-start;flex-direction:column}}
-@media(prefers-reduced-motion:reduce){.profile-welcome-card,.profile-welcome-icon,.profile-welcome-sparkle{animation:none}}
+@media(prefers-reduced-motion:reduce){.profile-verified,.profile-verified-check,.profile-verified p,.profile-verified h2,.profile-welcome-card,.profile-welcome-icon,.profile-welcome-sparkle{animation:none}}
