@@ -1167,3 +1167,13 @@
     transition: none;
   }
 }
+
+.archive-unlock .login-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+}
