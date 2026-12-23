@@ -10,6 +10,7 @@ const baseUrl = Deno.env.get("SUPABASE_URL");
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const archivePin = Deno.env.get("ARCHIVE_PIN");
 const sessionSecret = Deno.env.get("ARCHIVE_SESSION_SECRET");
+const adminPassword = Deno.env.get("ADMIN_PASSWORD");
 const videoCompressSecret = Deno.env.get("VIDEO_COMPRESS_SECRET");
 const maxArchiveVideoSize = 50 * 1024 * 1024;
 const maxSecretRoomVideoSize = 20 * 1024 * 1024;
@@ -100,12 +101,26 @@ async function makeSession() {
   return `${payload}.${await hmac(payload)}`;
 }
 
+async function makeAdminSession() {
+  const payload = `${Math.floor(Date.now() / 1000) + 3600}.${crypto.randomUUID()}`;
+  return `${payload}.${await hmac(`admin-session:${payload}`)}`;
+}
+
 async function isValidSession(token: string) {
   const parts = token.split(".");
   if (parts.length !== 3 || !/^\d+$/.test(parts[0])) return false;
   const payload = `${parts[0]}.${parts[1]}`;
   if (Number(parts[0]) < Math.floor(Date.now() / 1000)) return false;
   const expected = await hmac(payload);
+  return constantTimeEqual(encoder.encode(expected), encoder.encode(parts[2]));
+}
+
+async function isValidAdminSession(token: string) {
+  const parts = token.split(".");
+  if (parts.length !== 3 || !/^\d+$/.test(parts[0]) || !/^[0-9a-f-]{36}$/i.test(parts[1])) return false;
+  if (Number(parts[0]) < Math.floor(Date.now() / 1000)) return false;
+  const payload = `${parts[0]}.${parts[1]}`;
+  const expected = await hmac(`admin-session:${payload}`);
   return constantTimeEqual(encoder.encode(expected), encoder.encode(parts[2]));
 }
 
@@ -469,13 +484,138 @@ async function updateMediaCaption(body: Record<string, unknown>, table: string, 
 }
 
 function getIp(request: Request) {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    || request.headers.get("cf-connecting-ip")
+  return request.headers.get("cf-connecting-ip")
+    || request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim()
     || "unknown";
 }
 
 async function getIpHash(request: Request) {
   return bytesToBase64Url(await hmac(`archive-ip:${getIp(request)}`));
+}
+
+async function getAdminIpHash(request: Request) {
+  return bytesToBase64Url(await hmac(`admin-ip:${getIp(request)}`));
+}
+
+async function handleAdminLogin(request: Request, body: Record<string, unknown>) {
+  if (!adminPassword || adminPassword.length < 16 || adminPassword.length > 128) {
+    return response({ error: "Login admin belum dikonfigurasi dengan aman. Atur ADMIN_PASSWORD minimal 16 karakter." }, 503);
+  }
+  const username = typeof body.username === "string" ? body.username.trim().normalize("NFKC").toLowerCase().replace(/\s+/g, " ") : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  if (password.length < 16 || password.length > 128) {
+    return response({ error: "Kata sandi admin harus terdiri dari 16 hingga 128 karakter." }, 400);
+  }
+  const ipHash = await getAdminIpHash(request);
+  const blocked = await rest("rpc/admin_login_ip_is_blocked", {
+    method: "POST",
+    body: JSON.stringify({ p_ip_hash: ipHash }),
+  });
+  if (blocked === true) return response({ error: "Terlalu banyak percobaan login admin. Coba lagi setelah 15 menit." }, 429);
+
+  const passwordMatches = constantTimeEqual(await hash(password), await hash(adminPassword));
+  if (username !== "rapa syahreza" || !passwordMatches) {
+    await rest("rpc/admin_record_login_failure", {
+      method: "POST",
+      body: JSON.stringify({ p_ip_hash: ipHash }),
+    });
+    return response({ error: "Identitas atau kata sandi admin salah." }, 401);
+  }
+
+  await rest("rpc/admin_clear_login_failures", {
+    method: "POST",
+    body: JSON.stringify({ p_ip_hash: ipHash }),
+  });
+  return response({ session: await makeAdminSession(), expiresIn: 3600 });
+}
+
+async function listHomepagePhotos() {
+  const photos = await rest(
+    "admin_homepage_photos?select=id,object_name,caption,created_at&order=created_at.desc&limit=100",
+  ) as { id: string; object_name: string; caption: string; created_at: string }[];
+  return await Promise.all(photos.map(async (photo) => ({
+    id: photo.id,
+    caption: photo.caption,
+    created_at: photo.created_at,
+    photoUrl: await storageSignedUrl(photo.object_name),
+  })));
+}
+
+async function handleAdminPhotoUpload(body: Record<string, unknown>) {
+  const caption = typeof body.caption === "string" ? body.caption.trim() : "";
+  const image = body.image instanceof Uint8Array ? body.image : null;
+  if (!image || image.length < 3 || image.length > 3.5 * 1024 * 1024
+    || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) {
+    return response({ error: "Foto harus berupa JPEG maksimal 3,5 MB setelah diproses." }, 400);
+  }
+  if (!caption || caption.length > 200) return response({ error: "Caption wajib diisi dan maksimal 200 karakter." }, 400);
+
+  const existing = await rest("admin_homepage_photos?select=id&limit=100") as { id: string }[];
+  if (existing.length >= 100) return response({ error: "Galeri halaman depan sudah mencapai 100 foto." }, 409);
+
+  const objectName = `homepage-${crypto.randomUUID()}.jpg`;
+  const uploaded = await fetch(`${baseUrl}/storage/v1/object/kenangan/${encodeURIComponent(objectName)}`, {
+    method: "POST",
+    headers: serviceHeaders({ "Content-Type": "image/jpeg", "x-upsert": "false" }),
+    body: image,
+  });
+  if (!uploaded.ok) throw new Error(`Gagal mengunggah foto halaman depan (${uploaded.status}).`);
+
+  let rows: { id: string; object_name: string; caption: string; created_at: string }[];
+  try {
+    rows = await rest("admin_homepage_photos?select=id,object_name,caption,created_at", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ object_name: objectName, caption }),
+    });
+  } catch (error) {
+    try {
+      await deleteStoredObject(objectName);
+    } catch (cleanupError) {
+      console.error("Homepage photo cleanup failed", cleanupError);
+      throw new Error("Foto gagal disimpan dan file unggahan tidak dapat dibersihkan.");
+    }
+    throw error;
+  }
+  if (!rows[0]) throw new Error("Foto halaman depan gagal disimpan.");
+  return response({
+    photo: {
+      id: rows[0].id,
+      caption: rows[0].caption,
+      created_at: rows[0].created_at,
+      photoUrl: await storageSignedUrl(objectName),
+    },
+  }, 201);
+}
+
+async function handleAdmin(request: Request, body: Record<string, unknown>) {
+  if (body.action === "admin_login") return await handleAdminLogin(request, body);
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  if (!await isValidAdminSession(token)) return response({ error: "Sesi admin berakhir. Silakan masuk kembali." }, 401);
+
+  switch (body.action) {
+    case "admin_dashboard": {
+      const locations = await rest(
+        "location_shares?select=id,latitude,longitude,accuracy_meters,created_at,expires_at&order=created_at.desc&limit=500",
+      );
+      return response({ locations, photos: await listHomepagePhotos() });
+    }
+    case "admin_photo_upload":
+      return await handleAdminPhotoUpload(body);
+    case "admin_photo_delete": {
+      const id = typeof body.id === "string" ? body.id : "";
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "ID foto tidak valid." }, 400);
+      const rows = await rest(
+        `admin_homepage_photos?id=eq.${encodeURIComponent(id)}&select=id,object_name`,
+      ) as { id: string; object_name: string }[];
+      if (!rows[0]) return response({ error: "Foto halaman depan tidak ditemukan." }, 404);
+      await deleteStoredObject(rows[0].object_name);
+      await rest(`admin_homepage_photos?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+      return response({ ok: true });
+    }
+    default:
+      return response({ error: "Permintaan admin tidak dikenal." }, 400);
+  }
 }
 
 async function unlock(request: Request, body: Record<string, unknown>) {
@@ -983,6 +1123,33 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
   }
 }
 
+async function handleLocationShare(body: Record<string, unknown>) {
+  const { latitude, longitude, accuracyMeters } = body;
+  if (body.consent !== true || body.consentVersion !== "location-share-v1") {
+    return response({ error: "Persetujuan berbagi lokasi diperlukan." }, 400);
+  }
+  if (
+    typeof latitude !== "number" || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
+    || typeof longitude !== "number" || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+    || typeof accuracyMeters !== "number" || !Number.isFinite(accuracyMeters)
+    || accuracyMeters < 0 || accuracyMeters > 1_000_000
+  ) {
+    return response({ error: "Koordinat atau akurasi lokasi tidak valid." }, 400);
+  }
+
+  await rest("location_shares?select=id", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      latitude,
+      longitude,
+      accuracy_meters: accuracyMeters,
+      consent_version: body.consentVersion,
+    }),
+  });
+  return response({ ok: true }, 201);
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.headers.get("origin") && request.headers.get("origin") !== corsHeaders["Access-Control-Allow-Origin"]) {
@@ -999,7 +1166,7 @@ Deno.serve(async (request: Request) => {
   let body: Record<string, unknown>;
   try {
     const action = new URL(request.url).searchParams.get("action");
-    if (action === "upload" || action === "secret_room_photo_upload") {
+    if (action === "upload" || action === "secret_room_photo_upload" || action === "admin_photo_upload") {
       if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "image/jpeg") {
         return response({ error: "Format unggahan harus JPEG." }, 415);
       }
@@ -1027,6 +1194,11 @@ Deno.serve(async (request: Request) => {
   }
 
   try {
+    if (body.action === "admin_login" || (typeof body.action === "string" && body.action.startsWith("admin_"))) {
+      return await handleAdmin(request, body);
+    }
+    if (body.action === "homepage_photos_list") return response({ photos: await listHomepagePhotos() });
+    if (body.action === "location_share") return await handleLocationShare(body);
     if (body.action === "unlock") return await unlock(request, body);
     if (body.action === "portfolio_unlock") return await handlePortfolioUnlock(request, body);
     if (typeof body.action === "string" && body.action.startsWith("secret_room_")) {
