@@ -382,19 +382,47 @@ function renderAdminLocations(locations) {
       }
       mapChoices.append(link);
     };
+    const addOtherMapChoices = (choices) => {
+      const otherMaps = document.createElement('details');
+      otherMaps.className = 'admin-map-other';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Aplikasi peta lain';
+      const options = document.createElement('div');
+      options.className = 'admin-map-other-choices';
+      choices.forEach(([label, href]) => {
+        const link = document.createElement('a');
+        link.href = href;
+        link.textContent = label;
+        options.append(link);
+      });
+      otherMaps.append(summary, options);
+      mapChoices.append(otherMaps);
+    };
 
     if (isAndroid) {
       addMapChoice(
-        'Google Maps',
+        'Google Maps bawaan HP',
         `intent://maps.google.com/maps?api=1&query=${encodedCoordinates}#Intent;scheme=https;package=com.google.android.apps.maps;end`,
       );
-      addMapChoice('Aplikasi peta lain', `geo:${coordinates}?q=${encodedCoordinates}`);
+      addOtherMapChoices([
+        [
+          'Google Maps bawaan HP',
+          `intent://maps.google.com/maps?api=1&query=${encodedCoordinates}#Intent;scheme=https;package=com.google.android.apps.maps;end`,
+        ],
+        ['Pilih aplikasi peta HP lainnya', `geo:${coordinates}?q=${encodedCoordinates}`],
+      ]);
     } else if (isAppleMobile) {
       addMapChoice('Google Maps', `comgooglemaps://?q=${encodedCoordinates}&center=${encodedCoordinates}`);
-      addMapChoice('Apple Maps', `maps://?ll=${encodedCoordinates}&q=${encodedCoordinates}`);
+      addOtherMapChoices([
+        ['Google Maps di HP', `comgooglemaps://?q=${encodedCoordinates}&center=${encodedCoordinates}`],
+        ['Apple Maps', `maps://?ll=${encodedCoordinates}&q=${encodedCoordinates}`],
+      ]);
     } else {
       addMapChoice('Google Maps', `https://www.google.com/maps?q=${encodedCoordinates}`, true);
-      addMapChoice('Aplikasi peta perangkat', `geo:${coordinates}?q=${encodedCoordinates}`);
+      addOtherMapChoices([
+        ['Google Maps', `https://www.google.com/maps?q=${encodedCoordinates}`],
+        ['Aplikasi peta perangkat', `geo:${coordinates}?q=${encodedCoordinates}`],
+      ]);
     }
     addMapChoice('Google Maps di browser', `https://www.google.com/maps?q=${encodedCoordinates}`, true);
     mapOptions.append(mapSummary, mapChoices);
