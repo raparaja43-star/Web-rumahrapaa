@@ -401,11 +401,13 @@ function renderAdminLocations(locations) {
 
     if (isAndroid) {
       const googleMapsIntent = `intent://maps.google.com/maps?api=1&query=${encodedCoordinates}#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=${encodeURIComponent(`https://www.google.com/maps?q=${coordinates}`)};end`;
+      const androidMapChooser = `geo:${coordinates}?q=${encodedCoordinates}`;
       addMapChoice(
         'Google Maps bawaan HP',
         googleMapsIntent,
       );
       addOtherMapChoices([
+        ['Buka dengan aplikasi peta HP', androidMapChooser],
         ['Google Maps bawaan HP', googleMapsIntent],
         ['Google Maps di browser', `https://www.google.com/maps?q=${encodedCoordinates}`],
       ]);
