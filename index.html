@@ -21,7 +21,7 @@
     <link rel="stylesheet" href="location-share.css" />
     <link rel="stylesheet" href="admin.css" />
     <script src="supabase-config.js"></script>
-    <script src="script.js?v=story-background-1" defer></script>
+    <script src="script.js?v=native-map-admin-photo-picker-1" defer></script>
   </head>
   <body>
     <div class="page-glow" aria-hidden="true"></div>
@@ -102,10 +102,13 @@
             <div class="archive-section-heading"><span class="archive-number">02</span><h3>Foto halaman depan</h3></div>
             <p class="admin-note">Foto yang ditambahkan akan terlihat publik pada halaman depan. Pilih hanya foto yang memang boleh dipublikasikan.</p>
             <form class="admin-photo-form" id="admin-photo-form">
-              <label for="admin-photo-file">Pilih foto</label>
-              <input id="admin-photo-file" name="photo" type="file" accept="image/*" required />
+              <div class="photo-source-options">
+                <label class="photo-picker" for="admin-photo-file"><span class="photo-picker-icon" aria-hidden="true">＋</span><span class="photo-picker-copy"><strong>Pilih dari Galeri / foto</strong><small>Gunakan pemilih foto bawaan perangkat</small></span><input id="admin-photo-file" name="photo" type="file" accept="image/*" /></label>
+                <label class="photo-picker" for="admin-photo-file-browser"><span class="photo-picker-icon" aria-hidden="true">▤</span><span class="photo-picker-copy"><strong>Pilih dari file perangkat</strong><small>Telusuri folder perangkat</small></span><input id="admin-photo-file-browser" name="photoFile" type="file" /></label>
+              </div>
               <label for="admin-photo-caption">Caption (maks. 200 karakter)</label>
               <input id="admin-photo-caption" name="caption" type="text" maxlength="200" placeholder="Tuliskan caption foto" required />
+              <figure class="photo-preview admin-photo-preview" id="admin-photo-preview" hidden><img id="admin-photo-preview-image" alt="Pratinjau foto halaman depan" /><figcaption id="admin-photo-preview-caption"></figcaption></figure>
               <button class="button button-primary" type="submit">Tambahkan foto <span aria-hidden="true">＋</span></button>
             </form>
             <div class="admin-photo-list" id="admin-photo-list"></div>
