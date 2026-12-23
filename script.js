@@ -400,16 +400,14 @@ function renderAdminLocations(locations) {
     };
 
     if (isAndroid) {
+      const googleMapsIntent = `intent://maps.google.com/maps?api=1&query=${encodedCoordinates}#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=${encodeURIComponent(`https://www.google.com/maps?q=${coordinates}`)};end`;
       addMapChoice(
         'Google Maps bawaan HP',
-        `intent://maps.google.com/maps?api=1&query=${encodedCoordinates}#Intent;scheme=https;package=com.google.android.apps.maps;end`,
+        googleMapsIntent,
       );
       addOtherMapChoices([
-        [
-          'Google Maps bawaan HP',
-          `intent://maps.google.com/maps?api=1&query=${encodedCoordinates}#Intent;scheme=https;package=com.google.android.apps.maps;end`,
-        ],
-        ['Pilih aplikasi peta HP lainnya', `geo:${coordinates}?q=${encodedCoordinates}`],
+        ['Google Maps bawaan HP', googleMapsIntent],
+        ['Google Maps di browser', `https://www.google.com/maps?q=${encodedCoordinates}`],
       ]);
     } else if (isAppleMobile) {
       addMapChoice('Google Maps', `comgooglemaps://?q=${encodedCoordinates}&center=${encodedCoordinates}`);
