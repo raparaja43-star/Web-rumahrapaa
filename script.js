@@ -360,20 +360,45 @@ function renderAdminLocations(locations) {
     const sharedAt = new Date(location.created_at);
     const expiresAt = new Date(location.expires_at);
     meta.textContent = `Dibagikan ${sharedAt.toLocaleString('id-ID')} · Akurasi ±${Math.round(Number(location.accuracy_meters))} m · Dihapus ${expiresAt.toLocaleDateString('id-ID')}`;
-    const mapLink = document.createElement('a');
     const coordinates = `${location.latitude},${location.longitude}`;
+    const encodedCoordinates = encodeURIComponent(coordinates);
     const platform = [navigator.userAgentData?.platform, navigator.platform, navigator.userAgent].filter(Boolean).join(' ');
-    if (/android/i.test(platform)) {
-      mapLink.href = `intent://maps.google.com/maps?api=1&query=${encodeURIComponent(coordinates)}#Intent;scheme=https;package=com.google.android.apps.maps;end`;
-    } else if (/iphone|ipad|ipod/i.test(platform)) {
-      mapLink.href = `comgooglemaps://?q=${encodeURIComponent(coordinates)}&center=${encodeURIComponent(coordinates)}`;
+    const isAndroid = /android/i.test(platform);
+    const isAppleMobile = /iphone|ipad|ipod/i.test(platform)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const mapOptions = document.createElement('details');
+    mapOptions.className = 'admin-map-options';
+    const mapSummary = document.createElement('summary');
+    mapSummary.textContent = 'Pilih aplikasi peta';
+    const mapChoices = document.createElement('div');
+    mapChoices.className = 'admin-map-choices';
+    const addMapChoice = (label, href, openInNewTab = false) => {
+      const link = document.createElement('a');
+      link.href = href;
+      link.textContent = label;
+      if (openInNewTab) {
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      }
+      mapChoices.append(link);
+    };
+
+    if (isAndroid) {
+      addMapChoice(
+        'Google Maps',
+        `intent://maps.google.com/maps?api=1&query=${encodedCoordinates}#Intent;scheme=https;package=com.google.android.apps.maps;end`,
+      );
+      addMapChoice('Aplikasi peta lain', `geo:${coordinates}?q=${encodedCoordinates}`);
+    } else if (isAppleMobile) {
+      addMapChoice('Google Maps', `comgooglemaps://?q=${encodedCoordinates}&center=${encodedCoordinates}`);
+      addMapChoice('Apple Maps', `maps://?ll=${encodedCoordinates}&q=${encodedCoordinates}`);
     } else {
-      mapLink.href = `https://www.google.com/maps?q=${encodeURIComponent(coordinates)}`;
-      mapLink.target = '_blank';
-      mapLink.rel = 'noopener noreferrer';
+      addMapChoice('Google Maps', `https://www.google.com/maps?q=${encodedCoordinates}`, true);
+      addMapChoice('Aplikasi peta perangkat', `geo:${coordinates}?q=${encodedCoordinates}`);
     }
-    mapLink.textContent = 'Buka Google Maps';
-    details.append(coords, meta, mapLink);
+    addMapChoice('Google Maps di browser', `https://www.google.com/maps?q=${encodedCoordinates}`, true);
+    mapOptions.append(mapSummary, mapChoices);
+    details.append(coords, meta, mapOptions);
     article.append(details);
     adminLocationList.append(article);
   }
