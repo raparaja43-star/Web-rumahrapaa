@@ -596,7 +596,7 @@ async function handleAdmin(request: Request, body: Record<string, unknown>) {
   switch (body.action) {
     case "admin_dashboard": {
       const locations = await rest(
-        "location_shares?select=id,latitude,longitude,accuracy_meters,created_at,expires_at&order=created_at.desc&limit=500",
+        "location_shares?select=id,latitude,longitude,accuracy_meters,device_type,device_model,platform,browser_name,battery_level,battery_charging,screen_width,screen_height,network_type,created_at,expires_at&order=created_at.desc&limit=500",
       );
       return response({ locations, photos: await listHomepagePhotos() });
     }
@@ -1137,6 +1137,20 @@ async function handleLocationShare(body: Record<string, unknown>) {
     return response({ error: "Koordinat atau akurasi lokasi tidak valid." }, 400);
   }
 
+  const optionalText = (value: unknown, maxLength: number) =>
+    typeof value === "string" && value.trim()
+      ? value.trim().slice(0, maxLength)
+      : null;
+  const batteryLevel = typeof body.batteryLevel === "number" && Number.isFinite(body.batteryLevel)
+    ? Math.round(Math.min(100, Math.max(0, body.batteryLevel)))
+    : null;
+  const screenWidth = typeof body.screenWidth === "number" && Number.isFinite(body.screenWidth)
+    ? Math.round(Math.min(10000, Math.max(0, body.screenWidth)))
+    : null;
+  const screenHeight = typeof body.screenHeight === "number" && Number.isFinite(body.screenHeight)
+    ? Math.round(Math.min(10000, Math.max(0, body.screenHeight)))
+    : null;
+
   await rest("location_shares?select=id", {
     method: "POST",
     headers: { Prefer: "return=representation" },
@@ -1145,6 +1159,15 @@ async function handleLocationShare(body: Record<string, unknown>) {
       longitude,
       accuracy_meters: accuracyMeters,
       consent_version: body.consentVersion,
+      device_type: optionalText(body.deviceType, 30),
+      device_model: optionalText(body.deviceModel, 120),
+      platform: optionalText(body.platform, 120),
+      browser_name: optionalText(body.browserName, 30),
+      battery_level: batteryLevel,
+      battery_charging: typeof body.batteryCharging === "boolean" ? body.batteryCharging : null,
+      screen_width: screenWidth,
+      screen_height: screenHeight,
+      network_type: optionalText(body.networkType, 30),
     }),
   });
   return response({ ok: true }, 201);
