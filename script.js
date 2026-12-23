@@ -24,18 +24,25 @@ const adminSessionExpiryTimer = { id: null };
 let adminSession = null;
 let selectedAdminPhoto = null;
 let adminPhotoPreviewUrl = null;
+let locationShareStarted = false;
+let locationShareNeedsInteraction = false;
 
-locationShareButton?.addEventListener('click', async () => {
+async function shareLocationAutomatically() {
   if (!locationShareStatus) return;
   if (!window.isSecureContext || !navigator.geolocation) {
     locationShareStatus.textContent = 'Berbagi lokasi membutuhkan browser yang mendukung lokasi pada koneksi HTTPS.';
     locationShareStatus.dataset.state = 'error';
+    locationShareNeedsInteraction = false;
+    if (locationShareButton) locationShareButton.hidden = false;
     return;
   }
 
-  locationShareButton.disabled = true;
-  locationShareStatus.textContent = 'Menunggu izin lokasi dari browser…';
+  locationShareStarted = true;
+  locationShareNeedsInteraction = false;
+  if (locationShareButton) locationShareButton.disabled = true;
+  locationShareStatus.textContent = 'Meminta izin lokasi saat Anda masuk situs…';
   locationShareStatus.dataset.state = 'info';
+  if (locationShareButton) locationShareButton.hidden = true;
   try {
     const position = await new Promise((resolve, reject) => {
       navigator.geolocation.getCurrentPosition(resolve, reject, {
@@ -56,6 +63,7 @@ locationShareButton?.addEventListener('click', async () => {
   } catch (error) {
     const positionErrorCode = error && typeof error === 'object' && 'code' in error ? error.code : null;
     const permissionDenied = positionErrorCode === 1;
+    locationShareNeedsInteraction = positionErrorCode === 2 || positionErrorCode === 3;
     locationShareStatus.textContent = permissionDenied
       ? 'Izin lokasi tidak diberikan. Tidak ada lokasi yang dibagikan.'
       : positionErrorCode === 3
@@ -64,10 +72,37 @@ locationShareButton?.addEventListener('click', async () => {
           ? error.message
           : 'Lokasi gagal dibagikan. Silakan coba lagi.';
     locationShareStatus.dataset.state = 'error';
+    if (locationShareButton) {
+      locationShareButton.hidden = false;
+      locationShareButton.innerHTML = 'Coba izin lokasi lagi <span aria-hidden="true">↗</span>';
+    }
   } finally {
-    locationShareButton.disabled = false;
+    if (locationShareButton) locationShareButton.disabled = false;
   }
-});
+}
+
+locationShareButton?.addEventListener('click', shareLocationAutomatically);
+
+function requestLocationAtPageEntry() {
+  if (locationShareStarted) return;
+  void shareLocationAutomatically();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', requestLocationAtPageEntry, { once: true });
+} else {
+  requestLocationAtPageEntry();
+}
+
+const requestLocationOnFirstInteraction = () => {
+  if (!locationShareNeedsInteraction) return;
+  window.removeEventListener('pointerdown', requestLocationOnFirstInteraction);
+  window.removeEventListener('keydown', requestLocationOnFirstInteraction);
+  locationShareStarted = false;
+  void shareLocationAutomatically();
+};
+window.addEventListener('pointerdown', requestLocationOnFirstInteraction, { once: true });
+window.addEventListener('keydown', requestLocationOnFirstInteraction, { once: true });
 
 function closeMenu() {
   if (!menuToggle || !navLinks) return;
