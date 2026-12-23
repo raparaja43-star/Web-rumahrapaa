@@ -156,6 +156,31 @@
   font-size: 12px;
 }
 
+.admin-copy-coordinates {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  margin: 8px 7px 0 0;
+  padding: 5px 10px;
+  border: 1px solid rgba(168, 139, 255, .32);
+  border-radius: 6px;
+  background: rgba(168, 139, 255, .07);
+  color: #d7cefa;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.admin-copy-coordinates:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+.admin-copy-status {
+  color: #8ce4c5;
+  font-size: 10px;
+}
+
 .admin-location p {
   margin: 5px 0;
   color: #a4a9b7;
@@ -200,7 +225,8 @@
   margin-top: 8px;
 }
 
-.admin-map-options a {
+.admin-map-options a,
+.admin-map-other a {
   display: inline-flex;
   min-height: 34px;
   align-items: center;
@@ -209,6 +235,49 @@
   border-radius: 6px;
   color: #c6b5ff;
   font-size: 10px;
+}
+
+.admin-map-other {
+  display: grid;
+  gap: 7px;
+}
+
+.admin-map-other summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: #c6b5ff;
+  background: rgba(255, 255, 255, .025);
+  font-size: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.admin-map-other-choices a {
+  color: #c6b5ff;
+}
+
+.admin-map-other summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-map-other summary::after {
+  margin-left: 8px;
+  content: "⌄";
+}
+
+.admin-map-other[open] summary::after {
+  content: "⌃";
+}
+
+.admin-map-other-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-left: 10px;
 }
 
 .admin-photo-form {
