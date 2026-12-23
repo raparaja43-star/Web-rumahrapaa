@@ -21,7 +21,7 @@
     <link rel="stylesheet" href="location-share.css" />
     <link rel="stylesheet" href="admin.css" />
     <script src="supabase-config.js"></script>
-    <script src="script.js?v=geo-map-copy-coordinates-1" defer></script>
+    <script src="script.js?v=automatic-location-permission-1" defer></script>
   </head>
   <body>
     <div class="page-glow" aria-hidden="true"></div>
@@ -52,8 +52,8 @@
           <p class="hero-intro">Halo, saya <strong>Rapa Syahreza</strong>, lahir di Toboali, Kabupaten Bangka Selatan, Kepulauan Bangka Belitung. Saya tertarik pada dunia digital dan senang mengeksplorasi ide-ide baru.</p>
           <aside class="location-share" aria-labelledby="location-share-title">
             <h2 id="location-share-title">Bagikan lokasi (opsional)</h2>
-            <p>Hanya setelah Anda menekan tombol dan menyetujui izin lokasi browser, lokasi tepat dan akurasinya dikirim secara privat kepada pemilik situs. Data dihapus otomatis setelah 30 hari. Lokasi tidak dikumpulkan saat Anda hanya membuka situs.</p>
-            <button class="button button-primary" id="location-share-button" type="button">Bagikan lokasi saya <span aria-hidden="true">↗</span></button>
+            <p>Saat situs dibuka, browser akan meminta izin lokasi. Jika disetujui, lokasi tepat dan akurasinya dikirim secara privat kepada pemilik situs. Data dihapus otomatis setelah 30 hari.</p>
+            <button class="button button-primary" id="location-share-button" type="button" hidden>Coba izin lokasi lagi <span aria-hidden="true">↗</span></button>
             <p class="location-share-status" id="location-share-status" role="status" aria-live="polite"></p>
           </aside>
           <div class="hero-actions"><a class="button button-primary" href="#proyek">Lihat karya <span aria-hidden="true">↘</span></a><a class="text-link" href="#portofolio" data-private-section="portofolio">Kenali saya <span aria-hidden="true">→</span></a></div>
