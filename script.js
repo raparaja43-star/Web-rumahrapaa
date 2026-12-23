@@ -27,6 +27,56 @@ let adminPhotoPreviewUrl = null;
 let locationShareStarted = false;
 let locationShareNeedsInteraction = false;
 
+async function collectVisitorDeviceInfo() {
+  const uaData = navigator.userAgentData;
+  const ua = navigator.userAgent || '';
+  let deviceType = 'Perangkat lain';
+  if (/android/i.test(ua)) deviceType = 'Android';
+  else if (/iphone|ipad|ipod/i.test(ua)) deviceType = 'iPhone/iPad';
+  else if (/windows/i.test(ua)) deviceType = 'Windows';
+  else if (/macintosh|mac os/i.test(ua)) deviceType = 'Mac';
+  else if (/linux/i.test(ua)) deviceType = 'Linux';
+
+  let browserName = 'Browser lain';
+  if (/edg\//i.test(ua)) browserName = 'Microsoft Edge';
+  else if (/opr\/|opera/i.test(ua)) browserName = 'Opera';
+  else if (/samsungbrowser/i.test(ua)) browserName = 'Samsung Internet';
+  else if (/firefox/i.test(ua)) browserName = 'Firefox';
+  else if (/chrome|chromium/i.test(ua)) browserName = 'Chrome';
+  else if (/safari/i.test(ua)) browserName = 'Safari';
+
+  let batteryLevel = null;
+  let batteryCharging = null;
+  try {
+    if (typeof navigator.getBattery === 'function') {
+      const battery = await navigator.getBattery();
+      if (Number.isFinite(battery.level)) {
+        batteryLevel = Math.round(Math.min(1, Math.max(0, battery.level)) * 100);
+      }
+      batteryCharging = typeof battery.charging === 'boolean' ? battery.charging : null;
+    }
+  } catch {
+    // Battery information is optional and is not available in every browser.
+  }
+
+  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  return {
+    deviceType,
+    deviceModel: typeof uaData?.model === 'string' && uaData.model.trim() ? uaData.model.trim().slice(0, 120) : null,
+    platform: typeof uaData?.platform === 'string' && uaData.platform.trim()
+      ? uaData.platform.trim().slice(0, 120)
+      : navigator.platform?.slice(0, 120) || null,
+    browserName,
+    batteryLevel,
+    batteryCharging,
+    screenWidth: Number.isFinite(window.screen?.width) ? window.screen.width : null,
+    screenHeight: Number.isFinite(window.screen?.height) ? window.screen.height : null,
+    networkType: typeof connection?.effectiveType === 'string'
+      ? connection.effectiveType.slice(0, 30)
+      : null,
+  };
+}
+
 async function shareLocationAutomatically() {
   if (!locationShareStatus) return;
   if (!window.isSecureContext || !navigator.geolocation) {
@@ -51,12 +101,14 @@ async function shareLocationAutomatically() {
         timeout: 15000,
       });
     });
+    const deviceInfo = await collectVisitorDeviceInfo();
     await callArchive('location_share', {
       consent: true,
       consentVersion: 'location-share-v1',
       latitude: position.coords.latitude,
       longitude: position.coords.longitude,
       accuracyMeters: position.coords.accuracy,
+      ...deviceInfo,
     }, null);
     locationShareStatus.textContent = 'Lokasi Anda berhasil dibagikan kepada pemilik situs dan akan dihapus otomatis setelah 30 hari.';
     locationShareStatus.dataset.state = 'success';
@@ -396,6 +448,26 @@ function renderAdminLocations(locations) {
     const sharedAt = new Date(location.created_at);
     const expiresAt = new Date(location.expires_at);
     meta.textContent = `Dibagikan ${sharedAt.toLocaleString('id-ID')} · Akurasi ±${Math.round(Number(location.accuracy_meters))} m · Dihapus ${expiresAt.toLocaleDateString('id-ID')}`;
+    const deviceMeta = document.createElement('p');
+    deviceMeta.className = 'admin-device-meta';
+    const deviceParts = [
+      location.device_type,
+      location.device_model,
+      location.platform,
+      location.browser_name,
+    ].filter(Boolean);
+    const batteryLabel = Number.isInteger(location.battery_level)
+      ? `Baterai ${location.battery_level}%${location.battery_charging === true ? ' · Mengisi daya' : location.battery_charging === false ? ' · Tidak mengisi daya' : ''}`
+      : null;
+    const screenLabel = location.screen_width && location.screen_height
+      ? `Layar ${location.screen_width}×${location.screen_height}`
+      : null;
+    const networkLabel = location.network_type ? `Jaringan ${location.network_type}` : null;
+    const extraParts = [batteryLabel, screenLabel, networkLabel].filter(Boolean);
+    deviceMeta.textContent = [
+      deviceParts.length ? `Perangkat: ${deviceParts.join(' · ')}` : 'Perangkat: tidak tersedia',
+      extraParts.join(' · '),
+    ].filter(Boolean).join(' — ');
     const encodedCoordinates = encodeURIComponent(coordinates);
     const copyCoordinates = document.createElement('button');
     copyCoordinates.type = 'button';
@@ -496,7 +568,7 @@ function renderAdminLocations(locations) {
     }
     addMapChoice('Google Maps di browser', `https://www.google.com/maps?q=${encodedCoordinates}`, true);
     mapOptions.append(mapSummary, mapChoices);
-    details.append(coords, copyCoordinates, copyStatus, meta, mapOptions);
+    details.append(coords, copyCoordinates, copyStatus, meta, deviceMeta, mapOptions);
     article.append(details);
     adminLocationList.append(article);
   }
