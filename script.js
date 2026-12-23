@@ -1,7 +1,67 @@
 const menuToggle = document.querySelector('.menu-toggle');
 const navLinks = document.querySelector('.nav-links');
 const navOptions = document.querySelector('.nav-options');
-const privateSections = [...document.querySelectorAll('#portofolio, #arsip, #ruang-rahasia')];
+const privateSections = [...document.querySelectorAll('#portofolio, #arsip, #ruang-rahasia, #admin')];
+const locationShareButton = document.querySelector('#location-share-button');
+const locationShareStatus = document.querySelector('#location-share-status');
+const homepageGallery = document.querySelector('#galeri-depan');
+const homepageGalleryGrid = document.querySelector('#homepage-gallery-grid');
+const homepageGalleryStatus = document.querySelector('#homepage-gallery-status');
+const adminLoginForm = document.querySelector('#admin-login-form');
+const adminLoginStatus = document.querySelector('#admin-login-status');
+const adminWorkspace = document.querySelector('#admin-workspace');
+const adminWorkspaceStatus = document.querySelector('#admin-workspace-status');
+const adminLocationList = document.querySelector('#admin-location-list');
+const adminPhotoForm = document.querySelector('#admin-photo-form');
+const adminPhotoFile = document.querySelector('#admin-photo-file');
+const adminPhotoCaption = document.querySelector('#admin-photo-caption');
+const adminPhotoList = document.querySelector('#admin-photo-list');
+const adminSessionExpiryTimer = { id: null };
+let adminSession = null;
+
+locationShareButton?.addEventListener('click', async () => {
+  if (!locationShareStatus) return;
+  if (!window.isSecureContext || !navigator.geolocation) {
+    locationShareStatus.textContent = 'Berbagi lokasi membutuhkan browser yang mendukung lokasi pada koneksi HTTPS.';
+    locationShareStatus.dataset.state = 'error';
+    return;
+  }
+
+  locationShareButton.disabled = true;
+  locationShareStatus.textContent = 'Menunggu izin lokasi dari browser…';
+  locationShareStatus.dataset.state = 'info';
+  try {
+    const position = await new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: true,
+        maximumAge: 0,
+        timeout: 15000,
+      });
+    });
+    await callArchive('location_share', {
+      consent: true,
+      consentVersion: 'location-share-v1',
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+      accuracyMeters: position.coords.accuracy,
+    }, null);
+    locationShareStatus.textContent = 'Lokasi Anda berhasil dibagikan kepada pemilik situs dan akan dihapus otomatis setelah 30 hari.';
+    locationShareStatus.dataset.state = 'success';
+  } catch (error) {
+    const positionErrorCode = error && typeof error === 'object' && 'code' in error ? error.code : null;
+    const permissionDenied = positionErrorCode === 1;
+    locationShareStatus.textContent = permissionDenied
+      ? 'Izin lokasi tidak diberikan. Tidak ada lokasi yang dibagikan.'
+      : positionErrorCode === 3
+        ? 'Browser tidak menemukan lokasi tepat waktu. Silakan coba lagi.'
+        : error instanceof Error
+          ? error.message
+          : 'Lokasi gagal dibagikan. Silakan coba lagi.';
+    locationShareStatus.dataset.state = 'error';
+  } finally {
+    locationShareButton.disabled = false;
+  }
+});
 
 function closeMenu() {
   if (!menuToggle || !navLinks) return;
@@ -213,8 +273,9 @@ function getArchiveConfig() {
 async function callArchive(action, data = {}, session = archiveSession) {
   const { url, anonKey } = getArchiveConfig();
   const imageUpload = ['upload', 'secret_room_photo_upload'].includes(action) && data.image instanceof Blob;
+  const homepageImageUpload = action === 'admin_photo_upload' && data.image instanceof Blob;
   const videoUpload = ['video_upload', 'secret_room_video_upload'].includes(action) && data.video instanceof Blob;
-  const binaryUpload = imageUpload || videoUpload;
+  const binaryUpload = imageUpload || homepageImageUpload || videoUpload;
   const uploadUrl = binaryUpload
     ? `${url}/functions/v1/archive?action=${action}&caption=${encodeURIComponent(data.caption || '')}${videoUpload ? `&contentType=${encodeURIComponent(data.video.type)}` : ''}`
     : `${url}/functions/v1/archive`;
@@ -225,9 +286,9 @@ async function callArchive(action, data = {}, session = archiveSession) {
       headers: {
         apikey: anonKey,
         Authorization: `Bearer ${session || anonKey}`,
-        'Content-Type': imageUpload ? 'image/jpeg' : videoUpload ? data.video.type : 'application/json',
+        'Content-Type': imageUpload || homepageImageUpload ? 'image/jpeg' : videoUpload ? data.video.type : 'application/json',
       },
-      body: imageUpload ? data.image : videoUpload ? data.video : JSON.stringify({ action, ...data }),
+      body: imageUpload || homepageImageUpload ? data.image : videoUpload ? data.video : JSON.stringify({ action, ...data }),
     });
   } catch {
     throw new Error('Tidak dapat menghubungi arsip. Periksa koneksi internet dan pastikan Edge Function archive sudah di-deploy.');
@@ -242,6 +303,202 @@ async function callArchive(action, data = {}, session = archiveSession) {
   if (!result.ok) throw new Error(response.error || `Permintaan arsip gagal (HTTP ${result.status}).`);
   return response;
 }
+
+function renderHomepagePhotos(photos) {
+  if (!homepageGallery || !homepageGalleryGrid) return;
+  homepageGalleryGrid.replaceChildren();
+  for (const photo of photos) {
+    const figure = document.createElement('figure');
+    figure.className = 'homepage-photo';
+    const image = document.createElement('img');
+    image.src = photo.photoUrl;
+    image.alt = photo.caption || 'Foto yang dibagikan';
+    image.loading = 'lazy';
+    const caption = document.createElement('figcaption');
+    caption.textContent = photo.caption;
+    figure.append(image, caption);
+    homepageGalleryGrid.append(figure);
+  }
+  homepageGallery.hidden = photos.length === 0;
+  if (homepageGalleryStatus) homepageGalleryStatus.textContent = '';
+}
+
+async function refreshHomepagePhotos() {
+  if (!homepageGallery || !homepageGalleryGrid) return;
+  try {
+    const result = await callArchive('homepage_photos_list', {}, null);
+    renderHomepagePhotos(result.photos);
+  } catch (error) {
+    homepageGallery.hidden = false;
+    if (homepageGalleryStatus) homepageGalleryStatus.textContent = error.message || 'Galeri belum dapat dimuat.';
+  }
+}
+
+function renderAdminLocations(locations) {
+  if (!adminLocationList) return;
+  adminLocationList.replaceChildren();
+  if (!locations.length) {
+    const empty = document.createElement('p');
+    empty.className = 'admin-note';
+    empty.textContent = 'Belum ada pengunjung yang membagikan lokasi.';
+    adminLocationList.append(empty);
+    return;
+  }
+  for (const location of locations) {
+    const article = document.createElement('article');
+    article.className = 'admin-location';
+    const details = document.createElement('div');
+    const coords = document.createElement('strong');
+    coords.textContent = `${Number(location.latitude).toFixed(6)}, ${Number(location.longitude).toFixed(6)}`;
+    const meta = document.createElement('p');
+    const sharedAt = new Date(location.created_at);
+    const expiresAt = new Date(location.expires_at);
+    meta.textContent = `Dibagikan ${sharedAt.toLocaleString('id-ID')} · Akurasi ±${Math.round(Number(location.accuracy_meters))} m · Dihapus ${expiresAt.toLocaleDateString('id-ID')}`;
+    const mapLink = document.createElement('a');
+    mapLink.href = `https://www.google.com/maps?q=${encodeURIComponent(`${location.latitude},${location.longitude}`)}`;
+    mapLink.target = '_blank';
+    mapLink.rel = 'noopener noreferrer';
+    mapLink.textContent = 'Lihat peta';
+    details.append(coords, meta, mapLink);
+    article.append(details);
+    adminLocationList.append(article);
+  }
+}
+
+function renderAdminPhotos(photos) {
+  if (!adminPhotoList) return;
+  adminPhotoList.replaceChildren();
+  for (const photo of photos) {
+    const figure = document.createElement('figure');
+    figure.className = 'admin-photo';
+    const image = document.createElement('img');
+    image.src = photo.photoUrl;
+    image.alt = photo.caption;
+    image.loading = 'lazy';
+    const caption = document.createElement('figcaption');
+    caption.textContent = photo.caption;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'archive-lock';
+    remove.textContent = 'Hapus foto';
+    remove.addEventListener('click', async () => {
+      if (!window.confirm('Hapus foto ini dari halaman depan?')) return;
+      remove.disabled = true;
+      try {
+        await callArchive('admin_photo_delete', { id: photo.id }, adminSession);
+        await refreshAdminDashboard();
+        await refreshHomepagePhotos();
+      } catch (error) {
+        setAdminStatus(error.message || 'Foto gagal dihapus.', 'error');
+        remove.disabled = false;
+      }
+    });
+    figure.append(image, caption, remove);
+    adminPhotoList.append(figure);
+  }
+}
+
+function setAdminStatus(message, state = 'info') {
+  if (!adminWorkspaceStatus) return;
+  adminWorkspaceStatus.textContent = message;
+  adminWorkspaceStatus.dataset.state = state;
+}
+
+async function refreshAdminDashboard() {
+  if (!adminSession) return;
+  const result = await callArchive('admin_dashboard', {}, adminSession);
+  renderAdminLocations(result.locations);
+  renderAdminPhotos(result.photos);
+  setAdminStatus('Data admin berhasil dimuat.', 'success');
+}
+
+function logoutAdmin() {
+  window.clearTimeout(adminSessionExpiryTimer.id);
+  adminSessionExpiryTimer.id = null;
+  adminSession = null;
+  adminLoginForm?.reset();
+  const username = adminLoginForm?.querySelector('#admin-username');
+  if (username instanceof HTMLInputElement) username.value = 'Rapa Syahreza';
+  adminLoginForm?.removeAttribute('hidden');
+  if (adminWorkspace) adminWorkspace.hidden = true;
+  if (adminLoginStatus) adminLoginStatus.textContent = 'Sesi admin berakhir. Masuk kembali untuk melanjutkan.';
+  adminLocationList?.replaceChildren();
+  adminPhotoList?.replaceChildren();
+}
+
+async function compressAdminPhoto(file) {
+  if (!isImageFile(file)) throw new Error('Pilih file gambar yang valid.');
+  if (file.size > 20 * 1024 * 1024) throw new Error('Ukuran foto asli maksimal 20 MB.');
+  return await preparePhoto(file);
+}
+
+adminLoginForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const username = adminLoginForm.querySelector('#admin-username');
+  const password = adminLoginForm.querySelector('#admin-password');
+  const submit = adminLoginForm.querySelector('button[type="submit"]');
+  if (!(username instanceof HTMLInputElement) || !(password instanceof HTMLInputElement) || !(submit instanceof HTMLButtonElement)) return;
+  submit.disabled = true;
+  if (adminLoginStatus) {
+    adminLoginStatus.textContent = 'Memeriksa identitas admin…';
+    adminLoginStatus.dataset.state = 'info';
+  }
+  try {
+    const result = await callArchive('admin_login', { username: username.value, password: password.value }, null);
+    adminSession = result.session;
+    window.clearTimeout(adminSessionExpiryTimer.id);
+    adminSessionExpiryTimer.id = window.setTimeout(logoutAdmin, result.expiresIn * 1000);
+    adminLoginForm.hidden = true;
+    if (adminWorkspace) adminWorkspace.hidden = false;
+    password.value = '';
+    await refreshAdminDashboard();
+  } catch (error) {
+    if (adminSession) {
+      setAdminStatus(error.message || 'Login berhasil, tetapi data admin gagal dimuat.', 'error');
+    } else if (adminLoginStatus) {
+      adminLoginStatus.textContent = error.message || 'Login admin gagal.';
+      adminLoginStatus.dataset.state = 'error';
+    }
+    password.value = '';
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+document.querySelector('#admin-refresh')?.addEventListener('click', async () => {
+  try {
+    await refreshAdminDashboard();
+  } catch (error) {
+    setAdminStatus(error.message || 'Data admin gagal dimuat.', 'error');
+  }
+});
+
+document.querySelector('#admin-logout')?.addEventListener('click', logoutAdmin);
+
+adminPhotoForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const submit = adminPhotoForm.querySelector('button[type="submit"]');
+  const file = adminPhotoFile?.files?.[0];
+  if (!(submit instanceof HTMLButtonElement) || !file || !adminPhotoCaption) return;
+  submit.disabled = true;
+  setAdminStatus('Memproses foto untuk halaman publik…');
+  try {
+    const image = await compressAdminPhoto(file);
+    await callArchive('admin_photo_upload', {
+      image,
+      caption: adminPhotoCaption.value.trim(),
+    }, adminSession);
+    adminPhotoForm.reset();
+    await refreshAdminDashboard();
+    await refreshHomepagePhotos();
+  } catch (error) {
+    setAdminStatus(error.message || 'Foto gagal ditambahkan.', 'error');
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+void refreshHomepagePhotos();
 
 function renderStories(stories, target = storyList, deleteAction = 'delete', refresh = refreshArchive, setStatus = setArchiveStatus, session = archiveSession) {
   if (!target) return;
