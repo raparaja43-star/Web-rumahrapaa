@@ -355,13 +355,49 @@ function renderAdminLocations(locations) {
     article.className = 'admin-location';
     const details = document.createElement('div');
     const coords = document.createElement('strong');
-    coords.textContent = `${Number(location.latitude).toFixed(6)}, ${Number(location.longitude).toFixed(6)}`;
+    const coordinates = `${Number(location.latitude).toFixed(6)}, ${Number(location.longitude).toFixed(6)}`;
+    coords.textContent = coordinates;
     const meta = document.createElement('p');
     const sharedAt = new Date(location.created_at);
     const expiresAt = new Date(location.expires_at);
     meta.textContent = `Dibagikan ${sharedAt.toLocaleString('id-ID')} · Akurasi ±${Math.round(Number(location.accuracy_meters))} m · Dihapus ${expiresAt.toLocaleDateString('id-ID')}`;
-    const coordinates = `${location.latitude},${location.longitude}`;
     const encodedCoordinates = encodeURIComponent(coordinates);
+    const copyCoordinates = document.createElement('button');
+    copyCoordinates.type = 'button';
+    copyCoordinates.className = 'admin-copy-coordinates';
+    copyCoordinates.textContent = 'Salin koordinat';
+    const copyStatus = document.createElement('span');
+    copyStatus.className = 'admin-copy-status';
+    copyStatus.setAttribute('role', 'status');
+    copyStatus.setAttribute('aria-live', 'polite');
+    copyCoordinates.addEventListener('click', async () => {
+      copyCoordinates.disabled = true;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(coordinates);
+        } else {
+          const temporaryInput = document.createElement('textarea');
+          temporaryInput.value = coordinates;
+          temporaryInput.setAttribute('readonly', '');
+          temporaryInput.style.position = 'fixed';
+          temporaryInput.style.opacity = '0';
+          document.body.append(temporaryInput);
+          let copied = false;
+          try {
+            temporaryInput.select();
+            copied = document.execCommand('copy');
+          } finally {
+            temporaryInput.remove();
+          }
+          if (!copied) throw new Error('Browser tidak mengizinkan penyalinan otomatis. Salin koordinat yang tampil di atas.');
+        }
+        copyStatus.textContent = 'Koordinat disalin.';
+      } catch (error) {
+        copyStatus.textContent = error instanceof Error ? error.message : 'Koordinat gagal disalin.';
+      } finally {
+        copyCoordinates.disabled = false;
+      }
+    });
     const platform = [navigator.userAgentData?.platform, navigator.platform, navigator.userAgent].filter(Boolean).join(' ');
     const isAndroid = /android/i.test(platform);
     const isAppleMobile = /iphone|ipad|ipod/i.test(platform)
@@ -401,13 +437,12 @@ function renderAdminLocations(locations) {
 
     if (isAndroid) {
       const googleMapsIntent = `intent://maps.google.com/maps?api=1&query=${encodedCoordinates}#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=${encodeURIComponent(`https://www.google.com/maps?q=${coordinates}`)};end`;
-      const androidMapChooser = `geo:${coordinates}?q=${encodedCoordinates}`;
       addMapChoice(
         'Google Maps bawaan HP',
         googleMapsIntent,
       );
       addOtherMapChoices([
-        ['Buka dengan aplikasi peta HP', androidMapChooser],
+        ['Buka dengan aplikasi peta (geo:)', `geo:${coordinates}?q=${encodedCoordinates}`],
         ['Google Maps bawaan HP', googleMapsIntent],
         ['Google Maps di browser', `https://www.google.com/maps?q=${encodedCoordinates}`],
       ]);
@@ -426,7 +461,7 @@ function renderAdminLocations(locations) {
     }
     addMapChoice('Google Maps di browser', `https://www.google.com/maps?q=${encodedCoordinates}`, true);
     mapOptions.append(mapSummary, mapChoices);
-    details.append(coords, meta, mapOptions);
+    details.append(coords, copyCoordinates, copyStatus, meta, mapOptions);
     article.append(details);
     adminLocationList.append(article);
   }
