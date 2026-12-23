@@ -19,6 +19,107 @@ alter table public.archive_stories enable row level security;
 revoke all on public.archive_stories from anon, authenticated;
 grant all on public.archive_stories to service_role;
 
+create table if not exists public.location_shares (
+  id uuid primary key default gen_random_uuid(),
+  latitude double precision not null check (latitude between -90 and 90),
+  longitude double precision not null check (longitude between -180 and 180),
+  accuracy_meters double precision not null check (accuracy_meters between 0 and 1000000),
+  consent_version text not null check (consent_version = 'location-share-v1'),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '30 days')
+);
+create index if not exists location_shares_expires_at_idx on public.location_shares (expires_at);
+create index if not exists location_shares_created_at_idx on public.location_shares (created_at desc);
+alter table public.location_shares enable row level security;
+revoke all on public.location_shares from anon, authenticated;
+grant all on public.location_shares to service_role;
+
+create table if not exists public.admin_homepage_photos (
+  id uuid primary key default gen_random_uuid(),
+  object_name text not null unique,
+  caption text not null check (char_length(trim(caption)) between 1 and 200),
+  created_at timestamptz not null default now()
+);
+alter table public.admin_homepage_photos enable row level security;
+revoke all on public.admin_homepage_photos from anon, authenticated;
+grant all on public.admin_homepage_photos to service_role;
+
+create table if not exists public.admin_login_attempts (
+  ip_hash text primary key,
+  window_started_at timestamptz not null default now(),
+  failed_attempts integer not null default 0,
+  blocked_until timestamptz
+);
+alter table public.admin_login_attempts enable row level security;
+revoke all on public.admin_login_attempts from anon, authenticated;
+grant all on public.admin_login_attempts to service_role;
+
+create or replace function public.admin_login_ip_is_blocked(p_ip_hash text)
+returns boolean
+language sql
+security definer
+set search_path = public, pg_temp
+as $$
+  select coalesce((
+    select blocked_until > now()
+      or (failed_attempts >= 5 and window_started_at > now() - interval '15 minutes')
+    from public.admin_login_attempts
+    where ip_hash = p_ip_hash
+  ), false);
+$$;
+
+create or replace function public.admin_record_login_failure(p_ip_hash text)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  insert into public.admin_login_attempts (ip_hash, window_started_at, failed_attempts)
+  values (p_ip_hash, now(), 1)
+  on conflict (ip_hash) do update
+  set failed_attempts = case
+        when public.admin_login_attempts.window_started_at <= now() - interval '15 minutes' then 1
+        else public.admin_login_attempts.failed_attempts + 1
+      end,
+      window_started_at = case
+        when public.admin_login_attempts.window_started_at <= now() - interval '15 minutes' then now()
+        else public.admin_login_attempts.window_started_at
+      end,
+      blocked_until = case
+        when public.admin_login_attempts.window_started_at <= now() - interval '15 minutes' then null
+        when public.admin_login_attempts.failed_attempts + 1 >= 5 then now() + interval '15 minutes'
+        else public.admin_login_attempts.blocked_until
+      end;
+end;
+$$;
+
+create or replace function public.admin_clear_login_failures(p_ip_hash text)
+returns void
+language sql
+security definer
+set search_path = public, pg_temp
+as $$
+  delete from public.admin_login_attempts where ip_hash = p_ip_hash;
+$$;
+
+revoke all on function public.admin_login_ip_is_blocked(text) from public, anon, authenticated;
+revoke all on function public.admin_record_login_failure(text) from public, anon, authenticated;
+revoke all on function public.admin_clear_login_failures(text) from public, anon, authenticated;
+grant execute on function public.admin_login_ip_is_blocked(text) to service_role;
+grant execute on function public.admin_record_login_failure(text) to service_role;
+grant execute on function public.admin_clear_login_failures(text) to service_role;
+
+create extension if not exists pg_cron with schema pg_catalog;
+select cron.unschedule(jobid)
+from cron.job
+where jobname = 'delete-expired-location-shares';
+select cron.schedule(
+  'delete-expired-location-shares',
+  '0 * * * *',
+  $$delete from public.location_shares where expires_at <= now()$$
+);
+
 create table if not exists public.archive_photos (
   id uuid primary key default gen_random_uuid(),
   object_name text not null unique,
