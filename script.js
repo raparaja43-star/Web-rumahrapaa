@@ -37,6 +37,22 @@ async function collectVisitorDeviceInfo() {
   else if (/macintosh|mac os/i.test(ua)) deviceType = 'Mac';
   else if (/linux/i.test(ua)) deviceType = 'Linux';
 
+  let deviceModel = typeof uaData?.model === 'string' ? uaData.model.trim() : '';
+  if (!deviceModel && typeof uaData?.getHighEntropyValues === 'function') {
+    try {
+      const hints = await uaData.getHighEntropyValues(['model']);
+      if (typeof hints.model === 'string') deviceModel = hints.model.trim();
+    } catch {
+      // Some browsers do not allow high-entropy device hints.
+    }
+  }
+  if (!deviceModel && /android/i.test(ua)) {
+    const androidModel = ua.match(/Android\s+[^;)\s]+;\s*([^;)]+)/i)?.[1]?.trim();
+    if (androidModel && !/^(?:k|wv|mobile|unknown)$/i.test(androidModel)) {
+      deviceModel = androidModel.replace(/\s+Build\/.*$/i, '').trim();
+    }
+  }
+
   let browserName = 'Browser lain';
   if (/edg\//i.test(ua)) browserName = 'Microsoft Edge';
   else if (/opr\/|opera/i.test(ua)) browserName = 'Opera';
@@ -62,7 +78,7 @@ async function collectVisitorDeviceInfo() {
   const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
   return {
     deviceType,
-    deviceModel: typeof uaData?.model === 'string' && uaData.model.trim() ? uaData.model.trim().slice(0, 120) : null,
+    deviceModel: deviceModel ? deviceModel.slice(0, 120) : null,
     platform: typeof uaData?.platform === 'string' && uaData.platform.trim()
       ? uaData.platform.trim().slice(0, 120)
       : navigator.platform?.slice(0, 120) || null,
@@ -452,10 +468,14 @@ function renderAdminLocations(locations) {
     deviceMeta.className = 'admin-device-meta';
     const deviceParts = [
       location.device_type,
-      location.device_model,
       location.platform,
       location.browser_name,
     ].filter(Boolean);
+    const modelLabel = location.device_model
+      ? `Model HP: ${location.device_model}`
+      : /android|iphone|ipad/i.test(`${location.device_type || ''} ${location.platform || ''}`)
+        ? 'Model HP: tidak diberikan browser'
+        : null;
     const batteryLabel = Number.isInteger(location.battery_level)
       ? `Baterai ${location.battery_level}%${location.battery_charging === true ? ' · Mengisi daya' : location.battery_charging === false ? ' · Tidak mengisi daya' : ''}`
       : null;
@@ -466,6 +486,7 @@ function renderAdminLocations(locations) {
     const extraParts = [batteryLabel, screenLabel, networkLabel].filter(Boolean);
     deviceMeta.textContent = [
       deviceParts.length ? `Perangkat: ${deviceParts.join(' · ')}` : 'Perangkat: tidak tersedia',
+      modelLabel,
       extraParts.join(' · '),
     ].filter(Boolean).join(' — ');
     const encodedCoordinates = encodeURIComponent(coordinates);
