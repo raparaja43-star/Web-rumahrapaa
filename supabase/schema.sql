@@ -28,6 +28,18 @@ create table if not exists public.location_shares (
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default (now() + interval '30 days')
 );
+alter table public.location_shares add column if not exists device_type text;
+alter table public.location_shares add column if not exists device_model text;
+alter table public.location_shares add column if not exists platform text;
+alter table public.location_shares add column if not exists browser_name text;
+alter table public.location_shares add column if not exists battery_level integer;
+alter table public.location_shares add column if not exists battery_charging boolean;
+alter table public.location_shares add column if not exists screen_width integer;
+alter table public.location_shares add column if not exists screen_height integer;
+alter table public.location_shares add column if not exists network_type text;
+alter table public.location_shares drop constraint if exists location_shares_battery_level_check;
+alter table public.location_shares add constraint location_shares_battery_level_check
+  check (battery_level is null or battery_level between 0 and 100);
 create index if not exists location_shares_expires_at_idx on public.location_shares (expires_at);
 create index if not exists location_shares_created_at_idx on public.location_shares (created_at desc);
 alter table public.location_shares enable row level security;
