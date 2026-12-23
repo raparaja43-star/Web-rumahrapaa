@@ -45,3 +45,11 @@ Foto yang sebelumnya pernah masuk ke repo publik masih dapat tersimpan di riwaya
 ## Menjalankan
 
 Buka `index.html` atau gunakan server lokal. Arsip baru aktif setelah skema SQL dijalankan, secrets diatur, dan workflow deploy sukses.
+
+### Berbagi lokasi secara sukarela
+
+Lokasi tidak dikumpulkan saat pengunjung hanya membuka situs. Pengunjung harus memilih **Bagikan lokasi saya** dan menyetujui izin lokasi browser. Jika disetujui, koordinat tepat dan akurasi dikirim ke Edge Function dan disimpan privat di tabel `location_shares`; tabel tidak dapat dibaca oleh pengunjung. Data dihapus otomatis setiap jam setelah melewati 30 hari. Pemilik situs dapat melihatnya di Supabase Dashboard > **Table Editor → location_shares**. Untuk mengaktifkan fitur, jalankan ulang `supabase/schema.sql` di SQL Editor, lalu deploy fungsi `archive`.
+
+### Panel admin
+
+Panel **Masuk sebagai admin** ada di menu **Opsi**. Autentikasi diverifikasi oleh Edge Function, bukan oleh JavaScript publik. Atur secret `ADMIN_PASSWORD` di Supabase Dashboard > **Edge Functions → Secrets** dengan kata sandi acak minimal 16 karakter; kata sandi yang pendek seperti PIN enam digit tidak diterima. Jangan taruh kata sandi admin di repo atau frontend. Login dibatasi setelah lima percobaan gagal per IP selama 15 menit dan sesi admin berlaku satu jam. Setelah mengubah skema, jalankan ulang `supabase/schema.sql` dan deploy fungsi `archive`. Panel menampilkan lokasi yang dibagikan secara sukarela dan foto depan; foto yang diunggah menjadi publik.
