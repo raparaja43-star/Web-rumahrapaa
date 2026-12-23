@@ -1,0 +1,51 @@
+.location-share {
+  max-width: 470px;
+  margin-top: 24px;
+  padding: 15px 17px;
+  border: 1px solid rgba(105, 227, 220, .16);
+  border-radius: 8px;
+  background: rgba(16, 19, 29, .72);
+}
+
+.location-share h2 {
+  margin: 0 0 5px;
+  color: #d7d9e2;
+  font-size: 11px;
+  letter-spacing: .2px;
+}
+
+.location-share>p:not(.location-share-status) {
+  margin: 0 0 12px;
+  color: #a4a9b7;
+  font-size: 10px;
+  line-height: 1.7;
+}
+
+.location-share .button {
+  gap: 12px;
+  padding: 10px 13px;
+}
+
+.location-share .button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+.location-share-status {
+  margin: 9px 0 0;
+  color: #a4a9b7;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.location-share-status:empty {
+  display: none;
+}
+
+.location-share-status[data-state=error] {
+  color: #ffaaa9;
+}
+
+.location-share-status[data-state=success] {
+  color: #8ce4c5;
+}
