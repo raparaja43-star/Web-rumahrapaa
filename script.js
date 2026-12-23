@@ -355,10 +355,18 @@ function renderAdminLocations(locations) {
     const expiresAt = new Date(location.expires_at);
     meta.textContent = `Dibagikan ${sharedAt.toLocaleString('id-ID')} · Akurasi ±${Math.round(Number(location.accuracy_meters))} m · Dihapus ${expiresAt.toLocaleDateString('id-ID')}`;
     const mapLink = document.createElement('a');
-    mapLink.href = `https://www.google.com/maps?q=${encodeURIComponent(`${location.latitude},${location.longitude}`)}`;
-    mapLink.target = '_blank';
-    mapLink.rel = 'noopener noreferrer';
-    mapLink.textContent = 'Lihat peta';
+    const coordinates = `${location.latitude},${location.longitude}`;
+    const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
+    if (/android/i.test(platform)) {
+      mapLink.href = `geo:${coordinates}?q=${encodeURIComponent(coordinates)}`;
+    } else if (/iphone|ipad|ipod/i.test(platform)) {
+      mapLink.href = `comgooglemaps://?q=${encodeURIComponent(coordinates)}&center=${encodeURIComponent(coordinates)}`;
+    } else {
+      mapLink.href = `https://www.google.com/maps?q=${encodeURIComponent(coordinates)}`;
+      mapLink.target = '_blank';
+      mapLink.rel = 'noopener noreferrer';
+    }
+    mapLink.textContent = 'Buka Google Maps';
     details.append(coords, meta, mapLink);
     article.append(details);
     adminLocationList.append(article);
