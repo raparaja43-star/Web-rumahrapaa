@@ -14,10 +14,16 @@ const adminWorkspaceStatus = document.querySelector('#admin-workspace-status');
 const adminLocationList = document.querySelector('#admin-location-list');
 const adminPhotoForm = document.querySelector('#admin-photo-form');
 const adminPhotoFile = document.querySelector('#admin-photo-file');
+const adminPhotoBrowserFile = document.querySelector('#admin-photo-file-browser');
 const adminPhotoCaption = document.querySelector('#admin-photo-caption');
+const adminPhotoPreview = document.querySelector('#admin-photo-preview');
+const adminPhotoPreviewImage = document.querySelector('#admin-photo-preview-image');
+const adminPhotoPreviewCaption = document.querySelector('#admin-photo-preview-caption');
 const adminPhotoList = document.querySelector('#admin-photo-list');
 const adminSessionExpiryTimer = { id: null };
 let adminSession = null;
+let selectedAdminPhoto = null;
+let adminPhotoPreviewUrl = null;
 
 locationShareButton?.addEventListener('click', async () => {
   if (!locationShareStatus) return;
@@ -356,9 +362,9 @@ function renderAdminLocations(locations) {
     meta.textContent = `Dibagikan ${sharedAt.toLocaleString('id-ID')} · Akurasi ±${Math.round(Number(location.accuracy_meters))} m · Dihapus ${expiresAt.toLocaleDateString('id-ID')}`;
     const mapLink = document.createElement('a');
     const coordinates = `${location.latitude},${location.longitude}`;
-    const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
+    const platform = [navigator.userAgentData?.platform, navigator.platform, navigator.userAgent].filter(Boolean).join(' ');
     if (/android/i.test(platform)) {
-      mapLink.href = `geo:${coordinates}?q=${encodeURIComponent(coordinates)}`;
+      mapLink.href = `intent://maps.google.com/maps?api=1&query=${encodeURIComponent(coordinates)}#Intent;scheme=https;package=com.google.android.apps.maps;end`;
     } else if (/iphone|ipad|ipod/i.test(platform)) {
       mapLink.href = `comgooglemaps://?q=${encodeURIComponent(coordinates)}&center=${encodeURIComponent(coordinates)}`;
     } else {
@@ -440,6 +446,50 @@ async function compressAdminPhoto(file) {
   return await preparePhoto(file);
 }
 
+function clearAdminPhotoPreview() {
+  if (adminPhotoPreviewUrl) URL.revokeObjectURL(adminPhotoPreviewUrl);
+  adminPhotoPreviewUrl = null;
+  adminPhotoPreviewImage?.removeAttribute('src');
+  if (adminPhotoPreview) adminPhotoPreview.hidden = true;
+  if (adminPhotoPreviewCaption) adminPhotoPreviewCaption.textContent = '';
+}
+
+function handleAdminPhotoSelection(event) {
+  clearAdminPhotoPreview();
+  const input = event.currentTarget;
+  const file = input.files?.[0];
+  if (!file) return;
+  if (!isImageFile(file)) {
+    selectedAdminPhoto = null;
+    if (adminPhotoFile) adminPhotoFile.value = '';
+    if (adminPhotoBrowserFile) adminPhotoBrowserFile.value = '';
+    setAdminStatus('File yang dipilih bukan gambar.', 'error');
+    return;
+  }
+  selectedAdminPhoto = file;
+  if (input === adminPhotoFile && adminPhotoBrowserFile) adminPhotoBrowserFile.value = '';
+  else if (adminPhotoFile) adminPhotoFile.value = '';
+  adminPhotoPreviewUrl = URL.createObjectURL(file);
+  if (adminPhotoPreviewImage) adminPhotoPreviewImage.src = adminPhotoPreviewUrl;
+  if (adminPhotoPreviewCaption) {
+    adminPhotoPreviewCaption.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres${adminPhotoCaption?.value.trim() ? ` · ${adminPhotoCaption.value.trim()}` : ''}`;
+  }
+  if (adminPhotoPreview) adminPhotoPreview.hidden = false;
+  setAdminStatus('Foto siap. Foto akan diperkecil sebelum ditambahkan ke halaman depan.');
+}
+
+adminPhotoFile?.addEventListener('change', handleAdminPhotoSelection);
+adminPhotoBrowserFile?.addEventListener('change', handleAdminPhotoSelection);
+adminPhotoCaption?.addEventListener('input', () => {
+  if (!selectedAdminPhoto || !adminPhotoPreviewCaption) return;
+  const caption = adminPhotoCaption.value.trim();
+  adminPhotoPreviewCaption.textContent = `${selectedAdminPhoto.name} · ${(selectedAdminPhoto.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres${caption ? ` · ${caption}` : ''}`;
+});
+adminPhotoForm?.addEventListener('reset', () => {
+  selectedAdminPhoto = null;
+  clearAdminPhotoPreview();
+});
+
 adminLoginForm?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const username = adminLoginForm.querySelector('#admin-username');
@@ -486,12 +536,15 @@ document.querySelector('#admin-logout')?.addEventListener('click', logoutAdmin);
 adminPhotoForm?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const submit = adminPhotoForm.querySelector('button[type="submit"]');
-  const file = adminPhotoFile?.files?.[0];
-  if (!(submit instanceof HTMLButtonElement) || !file || !adminPhotoCaption) return;
+  if (!(submit instanceof HTMLButtonElement) || !adminPhotoCaption) return;
+  if (!selectedAdminPhoto) {
+    setAdminStatus('Pilih foto dari Galeri atau file perangkat terlebih dahulu.', 'error');
+    return;
+  }
   submit.disabled = true;
   setAdminStatus('Memproses foto untuk halaman publik…');
   try {
-    const image = await compressAdminPhoto(file);
+    const image = await compressAdminPhoto(selectedAdminPhoto);
     await callArchive('admin_photo_upload', {
       image,
       caption: adminPhotoCaption.value.trim(),
